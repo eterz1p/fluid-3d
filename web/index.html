@@ -313,6 +313,11 @@ async function main() {
     ['radius', 'Brush size (cells)', 5, 1, 16, 0.5],
     ['force', 'Drag force', 12, 0, 40, 1],
     ['ink', 'Ink amount', 0.6, 0, 2, 0.05],
+    ['puffForce', 'Puff force', 6, 0, 30, 0.5],
+    ['puffSteps', 'Puff duration (steps)', 10, 1, 60, 1],
+    ['puffRadius', 'Puff size (cells)', 4, 1, 16, 0.5],
+    ['puffInk', 'Puff ink amount', 3, 0, 10, 0.1],
+    ['puffDepth', 'Puff start depth (cells)', 4, 0, 16, 0.5],
   ];
   const config = {};
   const inputs = settings.map(([key, label, initial, min, max, step]) => {
@@ -344,6 +349,7 @@ async function main() {
   document.getElementById('reset-ink').addEventListener('click', () => {
     new Float32Array(e.memory.buffer, state, len).fill(0);
     view.resetInk();
+    puffs.length = 0;
   });
   const showBox = document.getElementById('show-box');
   document.getElementById('reset').addEventListener('click', () => {
@@ -379,11 +385,32 @@ async function main() {
     return right.map((c, i) => 0.5 + c * x + up[i] * y + forward[i] * (depth - distance));
   };
 
-  // One finger or the left button stirs the fluid and adds ink. Two fingers or the right button rotate the box.
+  // Starts a puff that blows away from the eye through the clicked point, from just inside the box where that ray enters it.
+  const puffs = []; // the ones still blowing
+  const blow = ev => {
+    const r = canvas.getBoundingClientRect();
+    const scale = 1 / Math.min(r.width, r.height);
+    const x = (ev.clientX - r.left - r.width / 2) * scale, y = (r.top + r.height / 2 - ev.clientY) * scale;
+    const [right, up, forward] = cameraAxes(yaw, pitch);
+    const ray = right.map((c, i) => c * x + up[i] * y + forward[i] * ZOOM);
+    const length = Math.hypot(...ray);
+    const along = ray.map(c => c / length), eye = forward.map(c => -distance * c);
+    // The same box test as in the shader that draws the ink. The ray starts at the eye if that is inside the box.
+    const a = along.map((c, i) => (-0.5 - eye[i]) / c), b = along.map((c, i) => (0.5 - eye[i]) / c);
+    const enter = Math.max(0, ...a.map((t, i) => Math.min(t, b[i]))), leave = Math.min(...a.map((t, i) => Math.max(t, b[i])));
+    if (enter >= leave) return;
+    // Where the ray only cuts a corner, no deeper than halfway through.
+    const start = Math.min(enter + config.puffDepth / 32, (enter + leave) / 2);
+    const from = eye.map((c, i) => 0.5 + c + along[i] * start);
+    puffs.push({ from, along, color: hsvToRgb(Math.random() * 360, 1, 1), age: 0 });
+  };
+
+  // A click or tap blows a puff. Dragging with one finger or the left button stirs the fluid and adds ink. Two fingers or the right button rotate the box.
   // (movementX would be simpler, but many phone browsers don't have it.)
   const pointers = new Map(); // the last event of each finger or the mouse
   let rotate = false;
   let color = [0, 0, 0]; // of the ink in this drag
+  let click = null; // the press, until it has moved far enough to be a drag
   // Moves the eye away from the middle of the box, or closer to it if `amount` is negative.
   const moveEye = amount => { distance = Math.min(5, Math.max(0, distance + amount)); };
   canvas.addEventListener('contextmenu', ev => ev.preventDefault());
@@ -392,12 +419,17 @@ async function main() {
     // Once a second finger has landed, it stays a rotation until all fingers are lifted.
     rotate = ev.button === 2 || pointers.size > 0;
     color = hsvToRgb(Math.random() * 360, 1, 1);
+    click = rotate ? null : ev;
     pointers.set(ev.pointerId, ev);
     canvas.setPointerCapture(ev.pointerId);
   });
   canvas.addEventListener('pointermove', ev => {
     const last = pointers.get(ev.pointerId);
     if (!last) return;
+    if (click) {
+      if (Math.hypot(ev.clientX - click.clientX, ev.clientY - click.clientY) < 6) return;
+      click = null;
+    }
     pointers.set(ev.pointerId, ev);
     if (rotate) {
       // Each finger adds its share, so the box follows the point between them.
@@ -428,6 +460,10 @@ async function main() {
       view.addInk(x, y, z, color, config.ink * length / count, config.radius / 32);
     }
   });
+  canvas.addEventListener('pointerup', () => {
+    if (click) blow(click);
+    click = null;
+  });
   canvas.addEventListener('lostpointercapture', ev => pointers.delete(ev.pointerId));
   // Scrolling up moves the eye closer, down moves it away.
   canvas.addEventListener('wheel', ev => {
@@ -445,6 +481,17 @@ async function main() {
     for (; due >= 1; due--) {
       if (paused) continue;
       const start = performance.now();
+      for (let i = puffs.length - 1; i >= 0; i--) {
+        const { from, along, color, age } = puffs[i];
+        // Strongest at first, then dying down. The shares of all steps add up to 1.
+        const share = 2 * (config.puffSteps - age) / (config.puffSteps * (config.puffSteps + 1));
+        if (share > 0) {
+          const push = config.puffForce * share;
+          e.fluid_splat(state, len, ...from, along[0] * push, along[1] * push, along[2] * push, config.puffRadius);
+          view.addInk(...from, color, config.puffInk * share, config.puffRadius / 32);
+        }
+        if (++puffs[i].age >= config.puffSteps) puffs.splice(i, 1);
+      }
       e.fluid_step(state, len, config.speed / 60, config.iterations);
       stepTime += performance.now() - start;
       steps++;

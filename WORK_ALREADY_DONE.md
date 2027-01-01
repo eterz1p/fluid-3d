@@ -33,6 +33,10 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 - **Left-drag** stirs the fluid at the depth of the middle of the box. Each drag adds ink in a new random color, as in 2D.
   **Right-drag** rotates.
   On phones, one finger stirs and two fingers rotate. The debug menu cannot be opened there.
+- **A click or tap** (less than 6 pixels of movement) blows a puff away from the eye through the clicked point. It starts just
+  inside the box where that ray enters it, or ahead of the eye when inside, and pushes from that fixed spot for 10 steps, dying
+  down. With the default force of 6 it reaches the text in about 0.2 s. No toggle, so that it works on phones.
+  The user wants to tune the five Puff sliders and then give new defaults.
 - **The scroll wheel** moves the camera between 5 and 0 from the middle of the box, which is the world origin. Near 0,
   stirring happens 0.25 ahead of the eye, as nothing would move at the eye itself. On phones, pinching does the same.
 - **Debug menu** on the `` ` `` key, like the 2D one: stats, sliders, a bounding box switch (off by default), Pause, Reset ink, Reset values. No color picker or text.
