@@ -4,9 +4,9 @@ namespace fluid_3d
 // The ink will be carried and drawn on the GPU.
 // All state lives in one caller-owned buffer of equal-sized fields.
 
-fn n() -> u64 { 64 }
-fn w() -> u64 { 66 }
-fn cells() -> u64 { 287496 }
+fn n() -> u64 { 32 }
+fn w() -> u64 { 34 }
+fn cells() -> u64 { 39304 }
 
 // Field numbers inside the state buffer. The velocity is fields 0 to 2.
 fn vx() -> u64 { 0 }
@@ -63,13 +63,13 @@ fn sample_layer(s: [f32], f: u64, x0: u64, y0: u64, z: u64, fx: f32, fy: f32) ->
 
 // Writes into `dst` the values of `src` carried along the velocity field for `dt`.
 fn advect(mut s: [f32], dst: u64, src: u64, dt: f32) {
-    let step: f32 = dt * 64.0
+    let step: f32 = dt * 32.0
     for z in 1..=n() {
         for y in 1..=n() {
             for x in 1..=n() {
-                let px = clampf(x.to_f32() - step * s[at(vx(), x, y, z)], 0.5, 64.5)
-                let py = clampf(y.to_f32() - step * s[at(vy(), x, y, z)], 0.5, 64.5)
-                let pz = clampf(z.to_f32() - step * s[at(vz(), x, y, z)], 0.5, 64.5)
+                let px = clampf(x.to_f32() - step * s[at(vx(), x, y, z)], 0.5, 32.5)
+                let py = clampf(y.to_f32() - step * s[at(vy(), x, y, z)], 0.5, 32.5)
+                let pz = clampf(z.to_f32() - step * s[at(vz(), x, y, z)], 0.5, 32.5)
                 let x0 = px.to_u64()
                 let y0 = py.to_u64()
                 let z0 = pz.to_u64()
@@ -94,7 +94,7 @@ fn project(mut s: [f32], iterations: u32) {
                 let dx = s[at(vx(), x + 1, y, z)] - s[at(vx(), x - 1, y, z)]
                 let dy = s[at(vy(), x, y + 1, z)] - s[at(vy(), x, y - 1, z)]
                 let dz = s[at(vz(), x, y, z + 1)] - s[at(vz(), x, y, z - 1)]
-                s[at(div, x, y, z)] = -0.5 * (dx + dy + dz) / 64.0
+                s[at(div, x, y, z)] = -0.5 * (dx + dy + dz) / 32.0
                 s[at(p, x, y, z)] = 0.0
             }
         }
@@ -116,9 +116,9 @@ fn project(mut s: [f32], iterations: u32) {
     for z in 1..=n() {
         for y in 1..=n() {
             for x in 1..=n() {
-                s[at(vx(), x, y, z)] = s[at(vx(), x, y, z)] - 32.0 * (s[at(p, x + 1, y, z)] - s[at(p, x - 1, y, z)])
-                s[at(vy(), x, y, z)] = s[at(vy(), x, y, z)] - 32.0 * (s[at(p, x, y + 1, z)] - s[at(p, x, y - 1, z)])
-                s[at(vz(), x, y, z)] = s[at(vz(), x, y, z)] - 32.0 * (s[at(p, x, y, z + 1)] - s[at(p, x, y, z - 1)])
+                s[at(vx(), x, y, z)] = s[at(vx(), x, y, z)] - 16.0 * (s[at(p, x + 1, y, z)] - s[at(p, x - 1, y, z)])
+                s[at(vy(), x, y, z)] = s[at(vy(), x, y, z)] - 16.0 * (s[at(p, x, y + 1, z)] - s[at(p, x, y - 1, z)])
+                s[at(vz(), x, y, z)] = s[at(vz(), x, y, z)] - 16.0 * (s[at(p, x, y, z + 1)] - s[at(p, x, y, z - 1)])
             }
         }
     }
@@ -129,7 +129,7 @@ fn project(mut s: [f32], iterations: u32) {
 
 /// Number of `f32` values the state buffer must hold.
 @export("fluid_len")
-pub fn len() -> u32 { 1724976 }
+pub fn len() -> u32 { 235824 }
 
 /// Advances the velocity by `dt` seconds. `iterations` is the number of pressure solver passes.
 @export("fluid_step")
@@ -149,10 +149,10 @@ pub fn step(mut s: [f32], dt: f32, iterations: u32) {
 /// Pushes the fluid in a ball. `x`, `y` and `z` run from 0 to 1; `radius` is in cells.
 @export("fluid_splat")
 pub fn splat(mut s: [f32], x: f32, y: f32, z: f32, du: f32, dv: f32, dw: f32, radius: f32) {
-    // Cell i is centered at (i - 0.5) / 64.
-    let cx = clampf(x, 0.0, 1.0) * 64.0 + 0.5
-    let cy = clampf(y, 0.0, 1.0) * 64.0 + 0.5
-    let cz = clampf(z, 0.0, 1.0) * 64.0 + 0.5
+    // Cell i is centered at (i - 0.5) / 32.
+    let cx = clampf(x, 0.0, 1.0) * 32.0 + 0.5
+    let cy = clampf(y, 0.0, 1.0) * 32.0 + 0.5
+    let cz = clampf(z, 0.0, 1.0) * 32.0 + 0.5
     for k in 1..=n() {
         for j in 1..=n() {
             for i in 1..=n() {
@@ -177,17 +177,17 @@ test "the state buffer holds six fields" {
 }
 
 test "splat pushes only near its center" {
-    let s = Vec.filled<f32>(1724976, 0.0)
+    let s = Vec.filled<f32>(235824, 0.0)
     splat(mut s, 0.5, 0.5, 0.5, 0.0, 0.0, 1.0, 5.0)
-    assert s[at(vz(), 32, 32, 32)] > 0.9
+    assert s[at(vz(), 16, 16, 16)] > 0.9
     assert s[at(vz(), 10, 10, 10)] == 0.0
-    assert s[at(vx(), 32, 32, 32)] == 0.0
-    assert s[at(vy(), 32, 32, 32)] == 0.0
+    assert s[at(vx(), 16, 16, 16)] == 0.0
+    assert s[at(vy(), 16, 16, 16)] == 0.0
 }
 
 test "a push carries the flow forward along each axis" {
     for axis in 0..3 {
-        let s = Vec.filled<f32>(1724976, 0.0)
+        let s = Vec.filled<f32>(235824, 0.0)
         let du: f32 = if axis == 0 { 1.0 } else { 0.0 }
         let dv: f32 = if axis == 1 { 1.0 } else { 0.0 }
         let dw: f32 = if axis == 2 { 1.0 } else { 0.0 }
@@ -200,8 +200,8 @@ test "a push carries the flow forward along each axis" {
         let ahead: f32 = 0.0
         let behind: f32 = 0.0
         for d in 5..=12 {
-            ahead = ahead + s[at(axis, 32, 32, 32) + d * stride]
-            behind = behind + s[at(axis, 32, 32, 32) - d * stride]
+            ahead = ahead + s[at(axis, 16, 16, 16) + d * stride]
+            behind = behind + s[at(axis, 16, 16, 16) - d * stride]
         }
         assert ahead > behind
     }
@@ -224,7 +224,7 @@ fn divergence(s: [f32]) -> f32 {
 }
 
 test "project removes most of the divergence" {
-    let s = Vec.filled<f32>(1724976, 0.0)
+    let s = Vec.filled<f32>(235824, 0.0)
     splat(mut s, 0.5, 0.5, 0.5, 1.0, 0.5, -0.7, 5.0)
     let before = divergence(s)
     project(mut s, 30)

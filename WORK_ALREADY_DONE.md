@@ -12,10 +12,11 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 ## State
 
 - Chosen approach: the same split as 2D. Velocity in Blood (WASM, CPU), ink on the GPU (WebGL2).
-- `lib.blood` has the velocity physics on a 64 x 64 x 64 grid (66 with borders), a port of the 2D code: `fluid_len`,
+- `lib.blood` has the velocity physics on a 32 x 32 x 32 grid (34 with borders), a port of the 2D code: `fluid_len`,
   `fluid_step`, `fluid_splat`. `blood test` covers it. There is no page and no ink yet.
-- **Too slow for 60 FPS so far.** Median time per step in the desktop app's browser pane (Chromium), 2027-01-01:
-  0 pressure iterations 18.6 ms, 10: 37.3 ms, 20: 55.5 ms, 30: 73.7 ms. A frame is about 16 ms.
+- **Fast enough for 60 FPS** (a frame is about 16 ms, shared with drawing). Median time per step in the desktop app's browser pane (Chromium), 2027-01-01:
+  0 pressure iterations 2.4 ms, 10: 4.3 ms, 20: 6.2 ms, 30: 8.3 ms.
+- 64 x 64 x 64 was tried first and dropped as too slow: 18.6 ms with 0 iterations, 73.7 ms with 30.
 - `--opt 3` gives the same WASM file as the default build. Blood's WASM has one thread, but does support SIMD.
 
 ## What the 2D version taught us
@@ -28,7 +29,6 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 
 ## Open questions for 3D
 
-- **Speed:** a smaller grid, fewer pressure iterations, fewer steps per second, or SIMD. Not decided.
 - **Drawing:** the ink has to be seen through, usually by stepping a ray through the volume for each pixel.
 
 ## Working rules
