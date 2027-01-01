@@ -26,7 +26,7 @@
 <div id="debug" hidden>
   <pre id="stats"></pre>
   <div id="controls"></div>
-  <div><input type="checkbox" id="show-box" checked>Show bounding box</div>
+  <div><input type="checkbox" id="show-box">Show bounding box</div>
   <button id="pause">Pause</button><button id="reset-ink">Reset ink</button><button id="reset">Reset values</button>
 </div>
 <script>
@@ -287,7 +287,7 @@ async function main() {
   const showBox = document.getElementById('show-box');
   document.getElementById('reset').addEventListener('click', () => {
     inputs.forEach(reset => reset());
-    showBox.checked = true;
+    showBox.checked = false;
   });
 
   // Reads the velocity straight from the simulation buffer (see lib.blood).
@@ -322,6 +322,8 @@ async function main() {
   // (movementX would be simpler, but many phone browsers don't have it.)
   const pointers = new Map(); // the last event of each finger or the mouse
   let rotate = false;
+  // Moves the eye away from the middle of the box, or closer to it if `amount` is negative.
+  const moveEye = amount => { distance = Math.min(5, Math.max(0, distance + amount)); };
   canvas.addEventListener('contextmenu', ev => ev.preventDefault());
   canvas.addEventListener('pointerdown', ev => {
     if (ev.button !== 0 && ev.button !== 2) return;
@@ -339,6 +341,15 @@ async function main() {
       const turn = 0.008 / pointers.size;
       yaw -= (ev.clientX - last.clientX) * turn;
       pitch = Math.min(1.5, Math.max(-1.5, pitch - (ev.clientY - last.clientY) * turn));
+      // Spreading two fingers moves the eye closer, pinching moves it away.
+      if (pointers.size === 2) {
+        for (const other of pointers.values()) {
+          if (other.pointerId === ev.pointerId) continue;
+          const before = Math.hypot(last.clientX - other.clientX, last.clientY - other.clientY);
+          const after = Math.hypot(ev.clientX - other.clientX, ev.clientY - other.clientY);
+          moveEye((before - after) * 0.006);
+        }
+      }
       return;
     }
     const from = position(last), point = position(ev);
@@ -346,10 +357,10 @@ async function main() {
     if (point.every(c => c >= 0 && c <= 1)) e.fluid_splat(state, len, ...point, ...push, config.radius);
   });
   canvas.addEventListener('lostpointercapture', ev => pointers.delete(ev.pointerId));
-  // The wheel moves the eye closer to the middle of the box, all the way to it, or further away.
+  // Scrolling up moves the eye closer, down moves it away.
   canvas.addEventListener('wheel', ev => {
     ev.preventDefault();
-    distance = Math.min(5, Math.max(0, distance + ev.deltaY * 0.0015));
+    moveEye(ev.deltaY * 0.0015);
   }, { passive: false });
 
   // Step 60 times per second of real time, whatever the screen's refresh rate.
