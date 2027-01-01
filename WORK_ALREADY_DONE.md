@@ -13,11 +13,13 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 
 - Chosen approach: the same split as 2D. Velocity in Blood (WASM, CPU), ink on the GPU (WebGL2).
 - `lib.blood` has the velocity physics on a 32 x 32 x 32 grid (34 with borders), a port of the 2D code: `fluid_len`,
-  `fluid_step`, `fluid_splat`. `blood test` covers it. There is no page and no ink yet.
+  `fluid_step`, `fluid_splat`. `blood test` covers it. The page does not use it yet.
 - **Fast enough for 60 FPS** (a frame is about 16 ms, shared with drawing). Median time per step in the desktop app's browser pane (Chromium), 2027-01-01:
   0 pressure iterations 2.4 ms, 10: 4.3 ms, 20: 6.2 ms, 30: 8.3 ms.
 - 64 x 64 x 64 was tried first and dropped as too slow: 18.6 ms with 0 iterations, 73.7 ms with 30.
 - `--opt 3` gives the same WASM file as the default build. Blood's WASM has one thread, but does support SIMD.
+- `web/index.html` draws a still, made-up blob of ink (128 x 128 x 128, WebGL2 3D texture) in an outlined box. Each pixel
+  steps a ray through the volume. Drag rotates it. One draw takes about 1.3 ms at 2560 x 1440 on a GTX 1660 SUPER.
 
 ## What the 2D version taught us
 
@@ -29,7 +31,8 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 
 ## Open questions for 3D
 
-- **Drawing:** the ink has to be seen through, usually by stepping a ray through the volume for each pixel.
+- **Moving the ink:** WebGL2 can only draw into a 3D texture one slice at a time, so 128 draws per update. Not measured.
+- **Controls:** drag to stir and right-drag to rotate was suggested for when stirring is added. Not decided.
 
 ## Working rules
 
