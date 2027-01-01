@@ -16,6 +16,7 @@
   #debug input { grid-column: 1 / -1; width: 100%; }
   #debug button { margin: 4px 4px 0 0; font: inherit; }
   #stats { margin: 0 0 10px; white-space: pre; }
+  #debug input[type=checkbox] { width: auto; margin: 0 6px 0 0; }
 </style>
 </head>
 <body>
@@ -25,6 +26,7 @@
 <div id="debug" hidden>
   <pre id="stats"></pre>
   <div id="controls"></div>
+  <div><input type="checkbox" id="show-box" checked>Show bounding box</div>
   <button id="pause">Pause</button><button id="reset-ink">Reset ink</button><button id="reset">Reset values</button>
 </div>
 <script>
@@ -114,6 +116,7 @@ function createView(canvas) {
       uniform vec2 size;
       uniform mat3 camera; // right, up and forward
       uniform float eyeDistance; // from the middle of the box
+      uniform bool showBox;
       out vec4 result;
 
       const float ZOOM = ${ZOOM.toFixed(2)};
@@ -122,6 +125,7 @@ function createView(canvas) {
 
       // How strongly the box's outline shows at a point on its surface, t away from the eye.
       float outline(vec3 p, float t) {
+        if (!showBox) return 0.0;
         vec3 gap = 0.5 - abs(p);
         // The smallest gap is the face itself, so the middle one is the distance to the nearest edge.
         float edge = max(min(gap.x, gap.y), min(max(gap.x, gap.y), gap.z));
@@ -159,7 +163,7 @@ function createView(canvas) {
         result = vec4(color, 1.0);
       }`);
   const size = gl.getUniformLocation(program, 'size'), camera = gl.getUniformLocation(program, 'camera');
-  const eyeDistance = gl.getUniformLocation(program, 'eyeDistance');
+  const eyeDistance = gl.getUniformLocation(program, 'eyeDistance'), showBox = gl.getUniformLocation(program, 'showBox');
   const layer = gl.getUniformLocation(carry, 'layer'), dt = gl.getUniformLocation(carry, 'dt'), fade = gl.getUniformLocation(carry, 'fade');
 
   const volume = (format, width, height, depth) => {
@@ -206,7 +210,7 @@ function createView(canvas) {
     gl.bindTexture(gl.TEXTURE_3D, front);
   };
 
-  const draw = (yaw, pitch, distance) => {
+  const draw = (yaw, pitch, distance, box) => {
     const ratio = window.devicePixelRatio || 1;
     const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
     const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
@@ -219,6 +223,7 @@ function createView(canvas) {
     gl.uniform2f(size, width, height);
     gl.uniformMatrix3fv(camera, false, cameraAxes(yaw, pitch).flat());
     gl.uniform1f(eyeDistance, distance);
+    gl.uniform1i(showBox, box);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   return { advect, draw, resetInk };
@@ -279,7 +284,11 @@ async function main() {
     new Float32Array(e.memory.buffer, state, len).fill(0);
     view.resetInk();
   });
-  document.getElementById('reset').addEventListener('click', () => inputs.forEach(reset => reset()));
+  const showBox = document.getElementById('show-box');
+  document.getElementById('reset').addEventListener('click', () => {
+    inputs.forEach(reset => reset());
+    showBox.checked = true;
+  });
 
   // Reads the velocity straight from the simulation buffer (see lib.blood).
   const measure = () => {
@@ -358,7 +367,7 @@ async function main() {
       steps++;
       view.advect(new Float32Array(e.memory.buffer, state, 3 * 34 ** 3), config.speed / 60, config.fade);
     }
-    view.draw(yaw, pitch, distance);
+    view.draw(yaw, pitch, distance, showBox.checked);
     frames++;
     if (now - reported >= 250) {
       if (!panel.hidden) {
