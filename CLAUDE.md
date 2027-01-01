@@ -65,6 +65,40 @@ For multi-step tasks, state a brief plan:
 
 Strong success criteria let you loop independently. Weak criteria ("make it work") require constant clarification.
 
+## 5. Coding Style: Muratori, Blow, Carmack
+
+**Simple, direct code that does no needless work. Know what it costs.**
+
+Structure:
+
+* Write the concrete case first. Extract shared code only when a second real use exists.
+* Keep code used once inline, in the order it runs. Long functions with commented sections are fine.
+* When a block gets unwieldy, pull out pure functions: inputs as parameters, no hidden state.
+* Plain data and functions. No class hierarchies, and no layers that only pass calls along.
+* No new dependency without asking. Each one is code we don't control.
+
+Memory:
+
+* Allocate at startup, not in the frame loop. Reuse buffers.
+* Group memory by lifetime: permanent, per step, scratch. Free or reuse each group as a whole.
+* Use an arena (one block plus an offset) when many things share a lifetime. Fixed-size data needs only fixed offsets,
+  like the state buffer in `lib.blood`. Don't build an arena library without a real need.
+* Change big grids in place. Don't copy them to keep a function pure.
+
+Performance:
+
+* Don't add needless work: no repeated calculations, copies or allocations in hot loops.
+* Choose the data layout for how the loop reads it.
+* Measure before and after hand-tuning, and only tune what the numbers show is slow.
+* Watch the worst frame, not just the average. Keep timings visible in the debug menu.
+
+Changing code:
+
+* For a risky rewrite, build the new version beside the old one, compare results and speed, then delete the loser.
+* Assert what must be true while developing, and fail where the mistake is.
+
+These apply to new code and code being changed anyway. Section 3 still holds: don't rewrite working code for style.
+
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
 
 @WORK_ALREADY_DONE.md
