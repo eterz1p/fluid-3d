@@ -27,6 +27,7 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 - **Left-drag** stirs the fluid at the depth of the middle of the box. It adds no ink, unlike 2D. **Right-drag** rotates.
   On phones, one finger stirs and two fingers rotate. The debug menu cannot be opened there.
 - **Debug menu** on the `` ` `` key, like the 2D one: stats, sliders, Pause, Reset ink, Reset values. No colors or text.
+- **Back link** to eterz1p at the top left, copied from the 2D page. The debug menu opens below it.
 
 ## What the 2D version taught us
 
@@ -38,7 +39,7 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 
 ## Open questions for 3D
 
-- **Phones:** how fast the physics runs there is not measured.
+- **Phones:** the user says it works well on theirs (2027-01-01). Step times there are not measured.
 
 ## Working rules
 
