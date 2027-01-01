@@ -15,16 +15,18 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 - `lib.blood` has the velocity physics on a 32 x 32 x 32 grid (34 with borders), a port of the 2D code: `fluid_len`,
   `fluid_step`, `fluid_splat`. `blood test` covers it. Its WASM build is embedded in the page as one
   long base64 line: avoid printing it. Rebuild steps are in `README.md`.
-- **Fast enough for 60 FPS** (a frame is about 16 ms, shared with drawing). Median time per step in the desktop app's browser pane (Chromium), 2027-01-01:
-  0 pressure iterations 2.4 ms, 10: 4.3 ms, 20: 6.2 ms, 30: 8.3 ms.
-- 64 x 64 x 64 was tried first and dropped as too slow: 18.6 ms with 0 iterations, 73.7 ms with 30.
+- **Physics speed:** a step takes 3.2 ms with the default 40 pressure iterations (30: 2.7 ms, 60: 4.5 ms; a frame is about
+  16 ms). Measured in the desktop app's browser pane (Chromium), 2027-01-01. Before SIMD it took 8.5 ms with 30.
+- **How it got faster:** `project` updates four cells at a time with SIMD, and `advect` finds each cell's position once for
+  all three velocity fields. Four at a time gets less done per iteration: 40 now are slightly more accurate than 30 before.
+- 64 x 64 x 64 was tried before SIMD and dropped as too slow: 73.7 ms with 30 iterations. Not measured again since.
 - `--opt 3` gives the same WASM file as the default build. Blood's WASM has one thread, but does support SIMD.
 - Live page: https://eterz1p.github.io/fluid-3d/web/ (GitHub Pages; updates a minute or more after `main` is pushed).
 - `web/index.html` draws a made-up blob of ink in two random colors per visit (128 x 128 x 128, WebGL2 3D texture) in an outlined box. Each pixel
   steps a ray through the volume. One draw takes about 1.3 ms at 2560 x 1440 on a GTX 1660 SUPER.
 - The physics runs 60 times per second and carries the ink. The blob stays still until it is stirred, as the user asked.
   From then on all ink fades (0.995 kept per step, as in 2D): faint after 10 seconds, gone by 20. Reset ink restarts that.
-  Physics, moving the ink and drawing together take about 13 ms on the same computer, and a drag event 0.5 ms more.
+  Moving the ink and drawing it take about 5 ms more per frame, and a drag event 0.5 ms.
 - **Left-drag** stirs the fluid at the depth of the middle of the box. Each drag adds ink in a new random color, as in 2D.
   **Right-drag** rotates.
   On phones, one finger stirs and two fingers rotate. The debug menu cannot be opened there.

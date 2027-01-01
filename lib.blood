@@ -22,7 +22,7 @@ fn clampf(v: f32, lo: f32, hi: f32) -> f32 {
     if v < lo { lo } else if v > hi { hi } else { v }
 }
 
-// kind 1, 2 and 3 mirror the x, y and z velocity at the walls they run into; 0 mirrors nothing.
+// kind 1, 2 and 3 mirror the x, y and z velocity at the walls they run into.
 // The loops include the border, so the edges and corners of the box get filled too.
 fn walls(mut s: [f32], f: u64, kind: u64) {
     let sx: f32 = if kind == 1 { -1.0 } else { 1.0 }
@@ -54,71 +54,129 @@ fn copy_field(mut s: [f32], from: u64, to: u64) {
     }
 }
 
-// Blends the four values of field `f` around (x0 + fx, y0 + fy) in layer `z`.
-fn sample_layer(s: [f32], f: u64, x0: u64, y0: u64, z: u64, fx: f32, fy: f32) -> f32 {
-    let top = s[at(f, x0, y0, z)] * (1.0 - fx) + s[at(f, x0 + 1, y0, z)] * fx
-    let bottom = s[at(f, x0, y0 + 1, z)] * (1.0 - fx) + s[at(f, x0 + 1, y0 + 1, z)] * fx
-    top * (1.0 - fy) + bottom * fy
+// Blends the eight values around a point, where `i` is the cell before it and fx, fy and fz are how far past it is.
+@inline
+fn sample(s: [f32], i: u64, fx: f32, fy: f32, fz: f32) -> f32 {
+    let row = w()
+    let layer = w() * w()
+    let gx: f32 = 1.0 - fx
+    let gy: f32 = 1.0 - fy
+    let j = i + layer
+    let near = (s[i] * gx + s[i + 1] * fx) * gy + (s[i + row] * gx + s[i + row + 1] * fx) * fy
+    let far = (s[j] * gx + s[j + 1] * fx) * gy + (s[j + row] * gx + s[j + row + 1] * fx) * fy
+    near * (1.0 - fz) + far * fz
 }
 
-// Writes into `dst` the values of `src` carried along the velocity field for `dt`.
-fn advect(mut s: [f32], dst: u64, src: u64, dt: f32) {
+// Carries the velocity along itself for `dt`. Writes the result into the three temporary fields.
+// The index sums here and in `project` skip overflow checks for speed; reading and writing still checks bounds.
+@overflow(wrap)
+fn advect(mut s: [f32], dt: f32) {
     let step: f32 = dt * 32.0
     for z in 1..=n() {
         for y in 1..=n() {
             for x in 1..=n() {
-                let px = clampf(x.to_f32() - step * s[at(vx(), x, y, z)], 0.5, 32.5)
-                let py = clampf(y.to_f32() - step * s[at(vy(), x, y, z)], 0.5, 32.5)
-                let pz = clampf(z.to_f32() - step * s[at(vz(), x, y, z)], 0.5, 32.5)
+                let i = at(vx(), x, y, z)
+                let px = clampf(x.to_f32() - step * s[i], 0.5, 32.5)
+                let py = clampf(y.to_f32() - step * s[i + cells()], 0.5, 32.5)
+                let pz = clampf(z.to_f32() - step * s[i + 2 * cells()], 0.5, 32.5)
                 let x0 = px.to_u64()
                 let y0 = py.to_u64()
                 let z0 = pz.to_u64()
                 let fx = px - x0.to_f32()
                 let fy = py - y0.to_f32()
                 let fz = pz - z0.to_f32()
-                let near = sample_layer(s, src, x0, y0, z0, fx, fy)
-                let far = sample_layer(s, src, x0, y0, z0 + 1, fx, fy)
-                s[at(dst, x, y, z)] = near * (1.0 - fz) + far * fz
+                let from = at(vx(), x0, y0, z0)
+                s[i + tmp_a() * cells()] = sample(s, from, fx, fy, fz)
+                s[i + tmp_b() * cells()] = sample(s, from + cells(), fx, fy, fz)
+                s[i + tmp_c() * cells()] = sample(s, from + 2 * cells(), fx, fy, fz)
             }
         }
     }
 }
 
+// Four neighbouring cells along x. A row of 32 cells is 8 of these.
+@inline
+fn load(s: [f32], i: u64) -> simd<f32, 4> { std.simd.f32x4.load_slice(s, i) }
+@inline
+fn store(mut s: [f32], i: u64, v: simd<f32, 4>) { std.simd.f32x4.store_slice(v, mut s, i) }
+@inline
+fn add(a: simd<f32, 4>, b: simd<f32, 4>) -> simd<f32, 4> { std.simd.f32x4.add(a, b) }
+@inline
+fn sub(a: simd<f32, 4>, b: simd<f32, 4>) -> simd<f32, 4> { std.simd.f32x4.sub(a, b) }
+@inline
+fn mul(a: simd<f32, 4>, b: simd<f32, 4>) -> simd<f32, 4> { std.simd.f32x4.mul(a, b) }
+
 // Removes divergence so the velocity field conserves mass.
+@overflow(wrap)
 fn project(mut s: [f32], iterations: u32) {
-    let p = tmp_a()
-    let div = tmp_b()
+    let row = w()
+    let layer = w() * w()
+    let p = tmp_a() * cells()
+    let div = tmp_b() * cells()
+    let y_field = vy() * cells()
+    let z_field = vz() * cells()
+
+    for i in 0..cells() {
+        s[p + i] = 0.0
+    }
+    let scale = std.simd.f32x4.splat(-0.5 / 32.0)
     for z in 1..=n() {
         for y in 1..=n() {
-            for x in 1..=n() {
-                let dx = s[at(vx(), x + 1, y, z)] - s[at(vx(), x - 1, y, z)]
-                let dy = s[at(vy(), x, y + 1, z)] - s[at(vy(), x, y - 1, z)]
-                let dz = s[at(vz(), x, y, z + 1)] - s[at(vz(), x, y, z - 1)]
-                s[at(div, x, y, z)] = -0.5 * (dx + dy + dz) / 32.0
-                s[at(p, x, y, z)] = 0.0
+            for q in 0..8 {
+                let i = at(vx(), 1 + q * 4, y, z)
+                let dx = sub(load(s, i + 1), load(s, i - 1))
+                let dy = sub(load(s, y_field + i + row), load(s, y_field + i - row))
+                let dz = sub(load(s, z_field + i + layer), load(s, z_field + i - layer))
+                store(mut s, div + i, mul(add(add(dx, dy), dz), scale))
             }
         }
     }
-    walls(mut s, p, 0)
+
+    // Each pass moves every cell towards the average of its neighbours. The four cells of a group are updated
+    // together, so a pass gets slightly less done than one cell at a time would, but takes a third of the time.
+    let sixth = std.simd.f32x4.splat(1.0 / 6.0)
     for _k in 0..iterations {
         for z in 1..=n() {
             for y in 1..=n() {
-                for x in 1..=n() {
-                    let around = s[at(p, x - 1, y, z)] + s[at(p, x + 1, y, z)]
-                        + s[at(p, x, y - 1, z)] + s[at(p, x, y + 1, z)]
-                        + s[at(p, x, y, z - 1)] + s[at(p, x, y, z + 1)]
-                    s[at(p, x, y, z)] = (s[at(div, x, y, z)] + around) / 6.0
+                let start = p + at(0, 1, y, z)
+                for q in 0..8 {
+                    let i = start + q * 4
+                    let sides = add(load(s, i - 1), load(s, i + 1))
+                    let rows = add(load(s, i - row), load(s, i + row))
+                    let layers = add(load(s, i - layer), load(s, i + layer))
+                    let around = add(add(sides, rows), layers)
+                    store(mut s, i, mul(add(load(s, i - p + div), around), sixth))
                 }
+                // The border copies the cell next to it, right after that cell changed: here for the x walls,
+                // after each layer for the y walls and after the last layer for the z walls.
+                s[start - 1] = s[start]
+                s[start + n()] = s[start + n() - 1]
+            }
+            let first = p + at(0, 1, 1, z)
+            let last = p + at(0, 1, n(), z)
+            for q in 0..8 {
+                store(mut s, first - row + q * 4, load(s, first + q * 4))
+                store(mut s, last + row + q * 4, load(s, last + q * 4))
             }
         }
-        walls(mut s, p, 0)
+        for i in 0..layer {
+            s[p + i] = s[p + layer + i]
+            s[p + (n() + 1) * layer + i] = s[p + n() * layer + i]
+        }
     }
+
+    let half = std.simd.f32x4.splat(16.0)
     for z in 1..=n() {
         for y in 1..=n() {
-            for x in 1..=n() {
-                s[at(vx(), x, y, z)] = s[at(vx(), x, y, z)] - 16.0 * (s[at(p, x + 1, y, z)] - s[at(p, x - 1, y, z)])
-                s[at(vy(), x, y, z)] = s[at(vy(), x, y, z)] - 16.0 * (s[at(p, x, y + 1, z)] - s[at(p, x, y - 1, z)])
-                s[at(vz(), x, y, z)] = s[at(vz(), x, y, z)] - 16.0 * (s[at(p, x, y, z + 1)] - s[at(p, x, y, z - 1)])
+            for q in 0..8 {
+                let i = at(vx(), 1 + q * 4, y, z)
+                let j = p + i
+                let gx = sub(load(s, j + 1), load(s, j - 1))
+                let gy = sub(load(s, j + row), load(s, j - row))
+                let gz = sub(load(s, j + layer), load(s, j - layer))
+                store(mut s, i, sub(load(s, i), mul(half, gx)))
+                store(mut s, y_field + i, sub(load(s, y_field + i), mul(half, gy)))
+                store(mut s, z_field + i, sub(load(s, z_field + i), mul(half, gz)))
             }
         }
     }
@@ -134,9 +192,7 @@ pub fn len() -> u32 { 235824 }
 /// Advances the velocity by `dt` seconds. `iterations` is the number of pressure solver passes.
 @export("fluid_step")
 pub fn step(mut s: [f32], dt: f32, iterations: u32) {
-    advect(mut s, tmp_a(), vx(), dt)
-    advect(mut s, tmp_b(), vy(), dt)
-    advect(mut s, tmp_c(), vz(), dt)
+    advect(mut s, dt)
     copy_field(mut s, tmp_a(), vx())
     copy_field(mut s, tmp_b(), vy())
     copy_field(mut s, tmp_c(), vz())
@@ -230,4 +286,33 @@ test "project removes most of the divergence" {
     project(mut s, 30)
     assert before > 0.0
     assert divergence(s) < before * 0.1
+}
+
+// A cell in the border stands for the cell next to it.
+fn inside(i: u64) -> u64 { if i < 1 { 1 } else if i > n() { n() } else { i } }
+
+test "the pressure settles in every cell, corners included" {
+    let s = Vec.filled<f32>(235824, 0.0)
+    splat(mut s, 0.97, 0.97, 0.97, -1.0, -0.5, -0.7, 4.0)
+    splat(mut s, 0.03, 0.03, 0.03, 0.6, 1.0, 0.8, 4.0)
+    project(mut s, 1000)
+    // `project` leaves the pressure and the divergence it solved for in the temporary fields.
+    let p = tmp_a()
+    let largest: f32 = 0.0
+    let error: f32 = 0.0
+    for z in 1..=n() {
+        for y in 1..=n() {
+            for x in 1..=n() {
+                let around = s[at(p, inside(x - 1), y, z)] + s[at(p, inside(x + 1), y, z)]
+                    + s[at(p, x, inside(y - 1), z)] + s[at(p, x, inside(y + 1), z)]
+                    + s[at(p, x, y, inside(z - 1))] + s[at(p, x, y, inside(z + 1))]
+                let d = s[at(tmp_b(), x, y, z)]
+                let off = d + around - 6.0 * s[at(p, x, y, z)]
+                if d.abs() > largest { largest = d.abs() }
+                if off.abs() > error { error = off.abs() }
+            }
+        }
+    }
+    assert largest > 0.0
+    assert error < largest * 0.01
 }
