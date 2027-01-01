@@ -106,7 +106,7 @@ function createView(canvas) {
       uniform sampler3D velocity; // x, y and z velocity stacked along z, 34 layers each
       uniform sampler2D shape; // of the text, seen from the front
       uniform float layer;
-      uniform float dt, fade;
+      uniform float dt, fade, textFade;
       out vec4 result;
 
       const float TEXT_DEPTH = 16.0; // layers, in the middle of the box
@@ -128,7 +128,10 @@ function createView(canvas) {
         // Darker towards the back, or the letters would look flat.
         vec4 text = vec4(TEXT_COLOR * mix(1.0, 0.3, depth * depth), 1.0) * TEXT_DENSITY * inside;
         // The refill also makes up for the fading, so text that nobody stirs stays as it is.
-        result = mix(text, texture(ink, p - dt * v), (1.0 - REFILL * inside) * fade);
+        vec4 old = texture(ink, p - dt * v);
+        // Ink from the text is grey and ink from drags and puffs is a pure color, so greyness tells which fade to use.
+        float grey = min(old.r, min(old.g, old.b)) / max(max(old.r, max(old.g, old.b)), 0.0001);
+        result = mix(text, old, (1.0 - REFILL * inside) * mix(fade, textFade, grey));
       }`);
 
   // A soft ball of new ink, added to one layer of the volume.
@@ -198,6 +201,7 @@ function createView(canvas) {
   const size = gl.getUniformLocation(program, 'size'), camera = gl.getUniformLocation(program, 'camera');
   const eyeDistance = gl.getUniformLocation(program, 'eyeDistance'), showBox = gl.getUniformLocation(program, 'showBox');
   const layer = gl.getUniformLocation(carry, 'layer'), dt = gl.getUniformLocation(carry, 'dt'), fade = gl.getUniformLocation(carry, 'fade');
+  const textFade = gl.getUniformLocation(carry, 'textFade');
   const dropCenter = gl.getUniformLocation(drop, 'center'), dropInk = gl.getUniformLocation(drop, 'ink');
   const dropRadius = gl.getUniformLocation(drop, 'radius'), dropLayer = gl.getUniformLocation(drop, 'layer');
 
@@ -226,14 +230,16 @@ function createView(canvas) {
   let front = volume(gl.RGBA16F, INK_SIZE, INK_SIZE, INK_SIZE);
   const buffer = gl.createFramebuffer();
 
-  // Carries the ink along `velocity` (the first three fields of the physics state) for `seconds`, keeping `kept` of it.
-  const advect = (velocity, seconds, kept) => {
+  // Carries the ink along `velocity` (the first three fields of the physics state) for `seconds`, keeping `kept` of it,
+  // or `textKept` of the ink that came from the text.
+  const advect = (velocity, seconds, kept, textKept) => {
     gl.activeTexture(gl.TEXTURE1);
     gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, 34, 34, 102, gl.RED, gl.FLOAT, velocity);
     gl.activeTexture(gl.TEXTURE0);
     gl.useProgram(carry);
     gl.uniform1f(dt, seconds);
     gl.uniform1f(fade, kept);
+    gl.uniform1f(textFade, textKept);
     gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
     gl.viewport(0, 0, INK_SIZE, INK_SIZE);
     for (let k = 0; k < INK_SIZE; k++) {
@@ -247,7 +253,7 @@ function createView(canvas) {
   };
 
   // Keeps none of the ink, which leaves only the text.
-  const resetInk = () => advect(new Float32Array(3 * 34 ** 3), 0, 0);
+  const resetInk = () => advect(new Float32Array(3 * 34 ** 3), 0, 0, 0);
   resetInk();
 
   // Adds a ball of ink. `x`, `y`, `z` and `radius` are in box widths.
@@ -310,6 +316,7 @@ async function main() {
   const settings = [
     ['speed', 'Simulation speed', 1, 0, 3, 0.1],
     ['fade', 'Ink kept per step', 0.995, 0.95, 1, 0.001],
+    ['textFade', 'Text ink kept per step', 0.98, 0.9, 1, 0.001],
     ['iterations', 'Pressure iterations', 40, 1, 60, 1],
     ['radius', 'Brush size (cells)', 5, 1, 16, 0.5],
     ['force', 'Drag force', 12, 0, 40, 1],
@@ -498,7 +505,7 @@ async function main() {
       e.fluid_step(state, len, config.speed / 60, config.iterations);
       stepTime += performance.now() - start;
       steps++;
-      view.advect(new Float32Array(e.memory.buffer, state, 3 * 34 ** 3), config.speed / 60, config.fade);
+      view.advect(new Float32Array(e.memory.buffer, state, 3 * 34 ** 3), config.speed / 60, config.fade, config.textFade);
     }
     view.draw(yaw, pitch, distance, showBox.checked);
     frames++;

@@ -29,6 +29,8 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
   the letters 2% back to the text per step, so it heals after being smeared. It replaced a made-up blob.
   Ink density 1 made the letters see-through, hence 4. The refill adds no measurable time.
 - The physics runs 60 times per second and carries the ink. All ink outside the text fades (0.995 kept per step, as in 2D).
+  Loose ink from the text fades faster (0.98, its own slider), or the letters sit in fog after stirring. The `carry` shader tells it
+  apart by being grey, as drags and puffs use pure colors. Opposite colors mixed together look grey too, so they also fade faster.
   Moving the ink and drawing it take about 5 ms more per frame, and a drag event 0.5 ms.
 - **Left-drag** stirs the fluid at the depth of the middle of the box. Each drag adds ink in a new random color, as in 2D.
   **Right-drag** rotates.
