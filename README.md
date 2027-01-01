@@ -1,6 +1,6 @@
 # Fluid 3D
 
-Open `web/index.html` in a browser and drag to rotate the box.
+Open `web/index.html` in a browser. Drag to stir, right-drag to rotate the box. Press the key under Esc for the debug panel.
 The velocity physics is in `lib.blood`; the ink is moved and drawn by WebGL2 shaders in `web/index.html`.
 
 After changing `lib.blood`, run these in this folder:

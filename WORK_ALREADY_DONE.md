@@ -21,9 +21,12 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 - `--opt 3` gives the same WASM file as the default build. Blood's WASM has one thread, but does support SIMD.
 - Live page: https://eterz1p.github.io/fluid-3d/web/ (GitHub Pages; updates a minute or more after `main` is pushed).
 - `web/index.html` draws a made-up blob of ink (128 x 128 x 128, WebGL2 3D texture) in an outlined box. Each pixel
-  steps a ray through the volume. Drag rotates it. One draw takes about 1.3 ms at 2560 x 1440 on a GTX 1660 SUPER.
-- The physics runs 60 times per second and carries the ink, but nothing pushes the fluid yet, so the blob stays still.
-  The user asked for that. Physics, moving the ink and drawing together take about 12.5 ms on the same computer.
+  steps a ray through the volume. One draw takes about 1.3 ms at 2560 x 1440 on a GTX 1660 SUPER.
+- The physics runs 60 times per second and carries the ink. The blob stays still until it is stirred, as the user asked.
+  Physics, moving the ink and drawing together take about 12.5 ms on the same computer.
+- **Left-drag** stirs the fluid at the depth of the middle of the box. It adds no ink, unlike 2D. **Right-drag** rotates.
+  Phones can only stir for now; the user wants it working on the computer first.
+- **Debug menu** on the `` ` `` key, like the 2D one: stats, sliders, Pause, Reset ink, Reset values. No colors or text.
 
 ## What the 2D version taught us
 
@@ -35,7 +38,7 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 
 ## Open questions for 3D
 
-- **Controls:** drag to stir and right-drag to rotate was suggested for when stirring is added. Not decided.
+- **Phones:** one finger to stir and two to rotate was suggested. Not decided, and phone speed is not measured.
 
 ## Working rules
 
