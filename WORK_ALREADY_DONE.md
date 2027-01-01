@@ -25,7 +25,7 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 - The physics runs 60 times per second and carries the ink. The blob stays still until it is stirred, as the user asked.
   Physics, moving the ink and drawing together take about 12.5 ms on the same computer.
 - **Left-drag** stirs the fluid at the depth of the middle of the box. It adds no ink, unlike 2D. **Right-drag** rotates.
-  Phones can only stir for now; the user wants it working on the computer first.
+  On phones, one finger stirs and two fingers rotate. The debug menu cannot be opened there.
 - **Debug menu** on the `` ` `` key, like the 2D one: stats, sliders, Pause, Reset ink, Reset values. No colors or text.
 
 ## What the 2D version taught us
@@ -38,7 +38,7 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 
 ## Open questions for 3D
 
-- **Phones:** one finger to stir and two to rotate was suggested. Not decided, and phone speed is not measured.
+- **Phones:** how fast the physics runs there is not measured.
 
 ## Working rules
 

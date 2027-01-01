@@ -300,30 +300,36 @@ async function main() {
     return right.map((c, i) => 0.5 + c * x + up[i] * y);
   };
 
-  // The left button stirs the fluid, the right one rotates the box.
+  // One finger or the left button stirs the fluid. Two fingers or the right button rotate the box.
   // (movementX would be simpler, but many phone browsers don't have it.)
-  let drag = null;
+  const pointers = new Map(); // where each finger or the mouse was last seen
+  let rotate = false;
   canvas.addEventListener('contextmenu', ev => ev.preventDefault());
   canvas.addEventListener('pointerdown', ev => {
-    if (drag || (ev.button !== 0 && ev.button !== 2)) return;
-    drag = { id: ev.pointerId, rotate: ev.button === 2, x: ev.clientX, y: ev.clientY, point: position(ev) };
+    if (ev.button !== 0 && ev.button !== 2) return;
+    // Once a second finger has landed, it stays a rotation until all fingers are lifted.
+    rotate = ev.button === 2 || pointers.size > 0;
+    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, point: position(ev) });
     canvas.setPointerCapture(ev.pointerId);
   });
   canvas.addEventListener('pointermove', ev => {
-    if (drag?.id !== ev.pointerId) return;
-    if (drag.rotate) {
-      yaw -= (ev.clientX - drag.x) * 0.008;
-      pitch = Math.min(1.5, Math.max(-1.5, pitch - (ev.clientY - drag.y) * 0.008));
-      drag.x = ev.clientX;
-      drag.y = ev.clientY;
+    const last = pointers.get(ev.pointerId);
+    if (!last) return;
+    if (rotate) {
+      // Each finger adds its share, so the box follows the point between them.
+      const turn = 0.008 / pointers.size;
+      yaw -= (ev.clientX - last.x) * turn;
+      pitch = Math.min(1.5, Math.max(-1.5, pitch - (ev.clientY - last.y) * turn));
+      last.x = ev.clientX;
+      last.y = ev.clientY;
       return;
     }
     const point = position(ev);
-    const push = point.map((c, i) => (c - drag.point[i]) * config.force);
+    const push = point.map((c, i) => (c - last.point[i]) * config.force);
     if (point.every(c => c >= 0 && c <= 1)) e.fluid_splat(state, len, ...point, ...push, config.radius);
-    drag.point = point;
+    last.point = point;
   });
-  canvas.addEventListener('lostpointercapture', ev => { if (drag?.id === ev.pointerId) drag = null; });
+  canvas.addEventListener('lostpointercapture', ev => pointers.delete(ev.pointerId));
 
   // Step 60 times per second of real time, whatever the screen's refresh rate.
   let previous = performance.now();
