@@ -26,6 +26,8 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
   Physics, moving the ink and drawing together take about 12.5 ms on the same computer.
 - **Left-drag** stirs the fluid at the depth of the middle of the box. It adds no ink, unlike 2D. **Right-drag** rotates.
   On phones, one finger stirs and two fingers rotate. The debug menu cannot be opened there.
+- **The scroll wheel** moves the camera between 5 and 0 from the middle of the box, which is the world origin. Near 0,
+  stirring happens 0.25 ahead of the eye, as nothing would move at the eye itself. Phones have no zoom yet.
 - **Debug menu** on the `` ` `` key, like the 2D one: stats, sliders, Pause, Reset ink, Reset values. No colors or text.
 - **Back link** to eterz1p at the top left, copied from the 2D page. The debug menu opens below it.
 

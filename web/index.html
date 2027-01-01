@@ -34,8 +34,8 @@ const FLUID_WASM = 'AGFzbQEAAAABTAtgAABgAn9/AX9gAX8AYAJ/fwBgAAF/YAV/fn5+fgBgBH9+
 // Cells along each side of the ink volume. Higher is sharper and costs more GPU time.
 const INK_SIZE = 128;
 
-// The eye's distance from the middle of the box, and how far it is zoomed in.
-const DISTANCE = 2.5, ZOOM = 1.3;
+// How far the eye is zoomed in.
+const ZOOM = 1.3;
 
 // The camera's right, up and forward directions. `yaw` turns the view around the vertical axis, `pitch` tilts it.
 // Both are in radians.
@@ -113,9 +113,9 @@ function createView(canvas) {
       uniform sampler3D ink;
       uniform vec2 size;
       uniform mat3 camera; // right, up and forward
+      uniform float eyeDistance; // from the middle of the box
       out vec4 result;
 
-      const float DISTANCE = ${DISTANCE.toFixed(2)};
       const float ZOOM = ${ZOOM.toFixed(2)};
       const float STEP = 0.01;
       const float THICKNESS = 14.0; // how quickly ink hides what is behind it
@@ -131,16 +131,18 @@ function createView(canvas) {
 
       void main() {
         vec2 p = (gl_FragCoord.xy - 0.5 * size) / min(size.x, size.y);
-        vec3 eye = -DISTANCE * camera[2];
+        vec3 eye = -eyeDistance * camera[2];
         vec3 ray = normalize(camera * vec3(p, ZOOM));
 
         vec3 a = (-0.5 - eye) / ray, b = (0.5 - eye) / ray;
         vec3 lo = min(a, b), hi = max(a, b);
         float enter = max(max(lo.x, lo.y), lo.z), leave = min(min(hi.x, hi.y), hi.z);
-        if (enter >= leave) { result = vec4(0.0, 0.0, 0.0, 1.0); return; }
+        if (enter >= leave || leave <= 0.0) { result = vec4(0.0, 0.0, 0.0, 1.0); return; }
 
         // Front to back: "clear" is how much of what lies further on still shows.
-        float front = outline(eye + ray * enter, enter);
+        // From inside the box there is no front side to outline, and the ray starts at the eye.
+        float front = enter > 0.0 ? outline(eye + ray * enter, enter) : 0.0;
+        enter = max(enter, 0.0);
         vec3 color = vec3(front);
         float clear = 1.0 - front;
         // A different start for each pixel turns visible layers into fine grain.
@@ -157,6 +159,7 @@ function createView(canvas) {
         result = vec4(color, 1.0);
       }`);
   const size = gl.getUniformLocation(program, 'size'), camera = gl.getUniformLocation(program, 'camera');
+  const eyeDistance = gl.getUniformLocation(program, 'eyeDistance');
   const layer = gl.getUniformLocation(carry, 'layer'), dt = gl.getUniformLocation(carry, 'dt'), fade = gl.getUniformLocation(carry, 'fade');
 
   const volume = (format, width, height, depth) => {
@@ -203,7 +206,7 @@ function createView(canvas) {
     gl.bindTexture(gl.TEXTURE_3D, front);
   };
 
-  const draw = (yaw, pitch) => {
+  const draw = (yaw, pitch, distance) => {
     const ratio = window.devicePixelRatio || 1;
     const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
     const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
@@ -215,13 +218,14 @@ function createView(canvas) {
     gl.viewport(0, 0, width, height);
     gl.uniform2f(size, width, height);
     gl.uniformMatrix3fv(camera, false, cameraAxes(yaw, pitch).flat());
+    gl.uniform1f(eyeDistance, distance);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   return { advect, draw, resetInk };
 }
 
 const canvas = document.getElementById('view');
-let yaw = 0.6, pitch = -0.4;
+let yaw = 0.6, pitch = -0.4, distance = 2.5;
 
 async function main() {
   const bytes = Uint8Array.from(atob(FLUID_WASM), c => c.charCodeAt(0));
@@ -295,44 +299,49 @@ async function main() {
   };
 
   // Where the pointer is in the box, from 0 to 1 on each axis, at the depth of the middle of the box.
+  // When the eye is close to the middle or at it, a little way ahead of the eye instead.
   const position = ev => {
     const r = canvas.getBoundingClientRect();
-    const scale = DISTANCE / ZOOM / Math.min(r.width, r.height);
+    const depth = Math.max(distance, 0.25);
+    const scale = depth / ZOOM / Math.min(r.width, r.height);
     const x = (ev.clientX - r.left - r.width / 2) * scale, y = (r.top + r.height / 2 - ev.clientY) * scale;
-    const [right, up] = cameraAxes(yaw, pitch);
-    return right.map((c, i) => 0.5 + c * x + up[i] * y);
+    const [right, up, forward] = cameraAxes(yaw, pitch);
+    return right.map((c, i) => 0.5 + c * x + up[i] * y + forward[i] * (depth - distance));
   };
 
   // One finger or the left button stirs the fluid. Two fingers or the right button rotate the box.
   // (movementX would be simpler, but many phone browsers don't have it.)
-  const pointers = new Map(); // where each finger or the mouse was last seen
+  const pointers = new Map(); // the last event of each finger or the mouse
   let rotate = false;
   canvas.addEventListener('contextmenu', ev => ev.preventDefault());
   canvas.addEventListener('pointerdown', ev => {
     if (ev.button !== 0 && ev.button !== 2) return;
     // Once a second finger has landed, it stays a rotation until all fingers are lifted.
     rotate = ev.button === 2 || pointers.size > 0;
-    pointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, point: position(ev) });
+    pointers.set(ev.pointerId, ev);
     canvas.setPointerCapture(ev.pointerId);
   });
   canvas.addEventListener('pointermove', ev => {
     const last = pointers.get(ev.pointerId);
     if (!last) return;
+    pointers.set(ev.pointerId, ev);
     if (rotate) {
       // Each finger adds its share, so the box follows the point between them.
       const turn = 0.008 / pointers.size;
-      yaw -= (ev.clientX - last.x) * turn;
-      pitch = Math.min(1.5, Math.max(-1.5, pitch - (ev.clientY - last.y) * turn));
-      last.x = ev.clientX;
-      last.y = ev.clientY;
+      yaw -= (ev.clientX - last.clientX) * turn;
+      pitch = Math.min(1.5, Math.max(-1.5, pitch - (ev.clientY - last.clientY) * turn));
       return;
     }
-    const point = position(ev);
-    const push = point.map((c, i) => (c - last.point[i]) * config.force);
+    const from = position(last), point = position(ev);
+    const push = point.map((c, i) => (c - from[i]) * config.force);
     if (point.every(c => c >= 0 && c <= 1)) e.fluid_splat(state, len, ...point, ...push, config.radius);
-    last.point = point;
   });
   canvas.addEventListener('lostpointercapture', ev => pointers.delete(ev.pointerId));
+  // The wheel moves the eye closer to the middle of the box, all the way to it, or further away.
+  canvas.addEventListener('wheel', ev => {
+    ev.preventDefault();
+    distance = Math.min(5, Math.max(0, distance + ev.deltaY * 0.0015));
+  }, { passive: false });
 
   // Step 60 times per second of real time, whatever the screen's refresh rate.
   let previous = performance.now();
@@ -349,7 +358,7 @@ async function main() {
       steps++;
       view.advect(new Float32Array(e.memory.buffer, state, 3 * 34 ** 3), config.speed / 60, config.fade);
     }
-    view.draw(yaw, pitch);
+    view.draw(yaw, pitch, distance);
     frames++;
     if (now - reported >= 250) {
       if (!panel.hidden) {
