@@ -22,10 +22,13 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 - 64 x 64 x 64 was tried before SIMD and dropped as too slow: 73.7 ms with 30 iterations. Not measured again since.
 - `--opt 3` gives the same WASM file as the default build. Blood's WASM has one thread, but does support SIMD.
 - Live page: https://eterz1p.github.io/fluid-3d/web/ (GitHub Pages; updates a minute or more after `main` is pushed).
-- `web/index.html` draws a made-up blob of ink in two random colors per visit (128 x 128 x 128, WebGL2 3D texture) in an outlined box. Each pixel
+- `web/index.html` keeps the ink in a 128 x 128 x 128 volume (WebGL2 3D texture) in a box with an optional outline. Each pixel
   steps a ray through the volume. One draw takes about 1.3 ms at 2560 x 1440 on a GTX 1660 SUPER.
-- The physics runs 60 times per second and carries the ink. The blob stays still until it is stirred, as the user asked.
-  From then on all ink fades (0.995 kept per step, as in 2D): faint after 10 seconds, gone by 20. Reset ink restarts that.
+- **The text:** `eterz1p` in 3D, in the 2D version's `#c2c2c2`, darker towards the back or it would look flat. It is a flat canvas
+  drawing, repeated through the middle 16 layers. It is not an obstacle: the `carry` shader pulls the ink inside
+  the letters 2% back to the text per step, so it heals after being smeared. It replaced a made-up blob.
+  Ink density 1 made the letters see-through, hence 4. The refill adds no measurable time.
+- The physics runs 60 times per second and carries the ink. All ink outside the text fades (0.995 kept per step, as in 2D).
   Moving the ink and drawing it take about 5 ms more per frame, and a drag event 0.5 ms.
 - **Left-drag** stirs the fluid at the depth of the middle of the box. Each drag adds ink in a new random color, as in 2D.
   **Right-drag** rotates.

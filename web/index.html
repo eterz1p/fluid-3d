@@ -54,26 +54,21 @@ function hsvToRgb(h, s, v) {
   });
 }
 
-// A still, lumpy blob. Each cell holds the ink's color times its density, then the density.
-function blob() {
-  const data = new Float32Array(INK_SIZE ** 3 * 4);
-  // Two random colors, at least a quarter of the color wheel apart.
-  const hue = Math.random() * 360;
-  const one = hsvToRgb(hue, 0.85, 1), two = hsvToRgb(hue + 90 + Math.random() * 180, 0.85, 1);
-  let i = 0;
-  for (let k = 0; k < INK_SIZE; k++) {
-    for (let j = 0; j < INK_SIZE; j++) {
-      for (let h = 0; h < INK_SIZE; h++, i += 4) {
-        const x = (h + 0.5) / INK_SIZE - 0.5, y = (j + 0.5) / INK_SIZE - 0.5, z = (k + 0.5) / INK_SIZE - 0.5;
-        const lumps = 0.05 * (Math.sin(13 * x + 2) * Math.sin(15 * y) + Math.sin(14 * z + 1) * Math.sin(12 * x));
-        const density = Math.min(1, Math.max(0, (0.28 + lumps - Math.hypot(x, y, z)) * 12));
-        const mix = Math.min(1, Math.max(0, 0.5 + 2.5 * (x + y)));
-        for (let c = 0; c < 3; c++) data[i + c] = density * (one[c] * mix + two[c] * (1 - mix));
-        data[i + 3] = density;
-      }
-    }
-  }
-  return data;
+// The flat shape of the text, one pixel per ink cell: 90% of the box wide and centered.
+function textShape() {
+  const sheet = document.createElement('canvas');
+  sheet.width = sheet.height = INK_SIZE;
+  const pen = sheet.getContext('2d');
+  const setSize = size => {
+    pen.font = `bold ${size}px Arial, sans-serif`;
+    pen.letterSpacing = size * 0.05 + 'px';
+    const m = pen.measureText('eterz1p');
+    return [m.actualBoundingBoxLeft, m.actualBoundingBoxRight, m.actualBoundingBoxAscent, m.actualBoundingBoxDescent];
+  };
+  let [left, right, up, down] = setSize(100);
+  [left, right, up, down] = setSize(100 * INK_SIZE * 0.9 / (left + right));
+  pen.fillText('eterz1p', (INK_SIZE + left - right) / 2, (INK_SIZE + up - down) / 2);
+  return sheet;
 }
 
 // Carries the ink volume along the velocity, and draws it by stepping a ray through it for each pixel. The box spans -0.5 to 0.5 on each axis.
@@ -104,13 +99,19 @@ function createView(canvas) {
     return program;
   };
 
-  // Each ink cell takes the ink that the velocity has carried to it. Draws one layer of the volume.
+  // Each ink cell takes the ink that the velocity has carried to it, and the text refills. Draws one layer of the volume.
   const carry = compile(`
       uniform sampler3D ink;
       uniform sampler3D velocity; // x, y and z velocity stacked along z, 34 layers each
+      uniform sampler2D shape; // of the text, seen from the front
       uniform float layer;
       uniform float dt, fade;
       out vec4 result;
+
+      const float TEXT_DEPTH = 16.0; // layers, in the middle of the box
+      const vec3 TEXT_COLOR = vec3(${0xc2 / 255}); // #c2c2c2, as in 2D
+      const float TEXT_DENSITY = 4.0; // thick enough that the front hides the back
+      const float REFILL = 0.02; // how far the ink in the text goes back to TEXT_COLOR per step
 
       void main() {
         vec3 p = vec3(gl_FragCoord.xy, layer + 0.5) / float(${INK_SIZE});
@@ -118,7 +119,15 @@ function createView(canvas) {
         vec3 cell = (p * 32.0 + 1.0) / vec3(34.0, 34.0, 102.0);
         vec3 field = vec3(0.0, 0.0, 1.0 / 3.0);
         vec3 v = vec3(texture(velocity, cell).r, texture(velocity, cell + field).r, texture(velocity, cell + 2.0 * field).r);
-        result = texture(ink, p - dt * v) * fade;
+
+        // How deep this layer is in the text, from 0 at the front to 1 at the back.
+        float depth = (layer + 0.5 - 0.5 * (float(${INK_SIZE}) - TEXT_DEPTH)) / TEXT_DEPTH;
+        float inside = 0.0;
+        if (depth > 0.0 && depth < 1.0) inside = texelFetch(shape, ivec2(gl_FragCoord.x, float(${INK_SIZE}) - gl_FragCoord.y), 0).a;
+        // Darker towards the back, or the letters would look flat.
+        vec4 text = vec4(TEXT_COLOR * mix(1.0, 0.3, depth * depth), 1.0) * TEXT_DENSITY * inside;
+        // The refill also makes up for the fading, so text that nobody stirs stays as it is.
+        result = mix(text, texture(ink, p - dt * v), (1.0 - REFILL * inside) * fade);
       }`);
 
   // A soft ball of new ink, added to one layer of the volume.
@@ -201,18 +210,19 @@ function createView(canvas) {
     gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     return texture;
   };
-  // The velocity stays on texture unit 1, the current ink on unit 0.
+  // The text's shape stays on texture unit 2, the velocity on unit 1, the current ink on unit 0.
   gl.useProgram(carry);
   gl.uniform1i(gl.getUniformLocation(carry, 'velocity'), 1);
+  gl.uniform1i(gl.getUniformLocation(carry, 'shape'), 2);
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, INK_SIZE, INK_SIZE);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, textShape());
   gl.activeTexture(gl.TEXTURE1);
   volume(gl.R16F, 34, 34, 102);
   gl.activeTexture(gl.TEXTURE0);
   let back = volume(gl.RGBA16F, INK_SIZE, INK_SIZE, INK_SIZE);
   let front = volume(gl.RGBA16F, INK_SIZE, INK_SIZE, INK_SIZE);
-  // Puts the blob back as it was at the start.
-  const start = blob();
-  const resetInk = () => gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, INK_SIZE, INK_SIZE, INK_SIZE, gl.RGBA, gl.FLOAT, start);
-  resetInk();
   const buffer = gl.createFramebuffer();
 
   // Carries the ink along `velocity` (the first three fields of the physics state) for `seconds`, keeping `kept` of it.
@@ -234,6 +244,10 @@ function createView(canvas) {
     [front, back] = [back, front];
     gl.bindTexture(gl.TEXTURE_3D, front);
   };
+
+  // Keeps none of the ink, which leaves only the text.
+  const resetInk = () => advect(new Float32Array(3 * 34 ** 3), 0, 0);
+  resetInk();
 
   // Adds a ball of ink. `x`, `y`, `z` and `radius` are in box widths.
   const addInk = (x, y, z, color, density, radius) => {
@@ -321,8 +335,6 @@ async function main() {
     panel.hidden = !panel.hidden;
   });
 
-  // The ink only starts to fade once the fluid has been stirred, so the blob waits for that.
-  let stirred = false;
   let paused = false;
   const pause = document.getElementById('pause');
   pause.addEventListener('click', () => {
@@ -332,7 +344,6 @@ async function main() {
   document.getElementById('reset-ink').addEventListener('click', () => {
     new Float32Array(e.memory.buffer, state, len).fill(0);
     view.resetInk();
-    stirred = false;
   });
   const showBox = document.getElementById('show-box');
   document.getElementById('reset').addEventListener('click', () => {
@@ -415,7 +426,6 @@ async function main() {
       if (Math.min(x, y, z) < 0 || Math.max(x, y, z) > 1) continue;
       e.fluid_splat(state, len, x, y, z, dx * push, dy * push, dz * push, config.radius);
       view.addInk(x, y, z, color, config.ink * length / count, config.radius / 32);
-      stirred = true;
     }
   });
   canvas.addEventListener('lostpointercapture', ev => pointers.delete(ev.pointerId));
@@ -438,7 +448,7 @@ async function main() {
       e.fluid_step(state, len, config.speed / 60, config.iterations);
       stepTime += performance.now() - start;
       steps++;
-      view.advect(new Float32Array(e.memory.buffer, state, 3 * 34 ** 3), config.speed / 60, stirred ? config.fade : 1);
+      view.advect(new Float32Array(e.memory.buffer, state, 3 * 34 ** 3), config.speed / 60, config.fade);
     }
     view.draw(yaw, pitch, distance, showBox.checked);
     frames++;
