@@ -18,6 +18,7 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
   0 pressure iterations 2.4 ms, 10: 4.3 ms, 20: 6.2 ms, 30: 8.3 ms.
 - 64 x 64 x 64 was tried first and dropped as too slow: 18.6 ms with 0 iterations, 73.7 ms with 30.
 - `--opt 3` gives the same WASM file as the default build. Blood's WASM has one thread, but does support SIMD.
+- Live page: https://eterz1p.github.io/fluid-3d/web/ (GitHub Pages; updates a minute or more after `main` is pushed).
 - `web/index.html` draws a still, made-up blob of ink (128 x 128 x 128, WebGL2 3D texture) in an outlined box. Each pixel
   steps a ray through the volume. Drag rotates it. One draw takes about 1.3 ms at 2560 x 1440 on a GTX 1660 SUPER.
 

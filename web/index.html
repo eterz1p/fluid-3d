@@ -139,12 +139,22 @@ const canvas = document.getElementById('view');
 const status = document.getElementById('status');
 let yaw = 0.6, pitch = -0.4;
 
-canvas.addEventListener('pointerdown', e => canvas.setPointerCapture(e.pointerId));
-canvas.addEventListener('pointermove', e => {
-  if (!canvas.hasPointerCapture(e.pointerId)) return;
-  yaw -= e.movementX * 0.008;
-  pitch = Math.min(1.5, Math.max(-1.5, pitch - e.movementY * 0.008));
+// The finger or mouse button that is rotating the box, and where it was last seen.
+// (movementX would be simpler, but many phone browsers don't have it.)
+let drag = null;
+canvas.addEventListener('pointerdown', e => {
+  if (drag) return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  canvas.setPointerCapture(e.pointerId);
 });
+canvas.addEventListener('pointermove', e => {
+  if (drag?.id !== e.pointerId) return;
+  yaw -= (e.clientX - drag.x) * 0.008;
+  pitch = Math.min(1.5, Math.max(-1.5, pitch - (e.clientY - drag.y) * 0.008));
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+});
+canvas.addEventListener('lostpointercapture', e => { if (drag?.id === e.pointerId) drag = null; });
 
 try {
   const draw = createView(canvas);
