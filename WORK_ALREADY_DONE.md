@@ -39,7 +39,7 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
   The user wants to tune the five Puff sliders and then give new defaults.
 - **The scroll wheel** moves the camera between 5 and 0 from the middle of the box, which is the world origin. Near 0,
   stirring happens 0.25 ahead of the eye, as nothing would move at the eye itself. On phones, pinching does the same.
-- **Debug menu** on the `` ` `` key, like the 2D one: stats, sliders, a bounding box switch (off by default), Pause, Reset ink, Reset values. No color picker or text.
+- **Debug menu** on the `` ` `` key, like the 2D one: stats, sliders, a switch for whether drags and puffs add ink (on by default; the text refills either way), a bounding box switch (off by default), Pause, Reset ink, Reset values. No color picker or text.
 - **Back link** to eterz1p at the top left, copied from the 2D page. The debug menu opens below it.
 
 ## What the 2D version taught us

@@ -26,6 +26,7 @@
 <div id="debug" hidden>
   <pre id="stats"></pre>
   <div id="controls"></div>
+  <div><input type="checkbox" id="add-ink" checked>Drags and puffs add ink</div>
   <div><input type="checkbox" id="show-box">Show bounding box</div>
   <button id="pause">Pause</button><button id="reset-ink">Reset ink</button><button id="reset">Reset values</button>
 </div>
@@ -352,9 +353,11 @@ async function main() {
     puffs.length = 0;
   });
   const showBox = document.getElementById('show-box');
+  const addInk = document.getElementById('add-ink');
   document.getElementById('reset').addEventListener('click', () => {
     inputs.forEach(reset => reset());
     showBox.checked = false;
+    addInk.checked = true;
   });
 
   // Reads the velocity straight from the simulation buffer (see lib.blood).
@@ -457,7 +460,7 @@ async function main() {
       const x = from[0] + dx * i / count, y = from[1] + dy * i / count, z = from[2] + dz * i / count;
       if (Math.min(x, y, z) < 0 || Math.max(x, y, z) > 1) continue;
       e.fluid_splat(state, len, x, y, z, dx * push, dy * push, dz * push, config.radius);
-      view.addInk(x, y, z, color, config.ink * length / count, config.radius / 32);
+      if (addInk.checked) view.addInk(x, y, z, color, config.ink * length / count, config.radius / 32);
     }
   });
   canvas.addEventListener('pointerup', () => {
@@ -488,7 +491,7 @@ async function main() {
         if (share > 0) {
           const push = config.puffForce * share;
           e.fluid_splat(state, len, ...from, along[0] * push, along[1] * push, along[2] * push, config.puffRadius);
-          view.addInk(...from, color, config.puffInk * share, config.puffRadius / 32);
+          if (addInk.checked) view.addInk(...from, color, config.puffInk * share, config.puffRadius / 32);
         }
         if (++puffs[i].age >= config.puffSteps) puffs.splice(i, 1);
       }
