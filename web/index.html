@@ -7,6 +7,7 @@
 <style>
   body { margin: 0; overflow: hidden; background: #000; color: #bbb; font: 14px system-ui, sans-serif; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+  body:has(#show-crosshair:not(:checked)) canvas { cursor: default; }
   #status { position: fixed; bottom: 12px; width: 100%; text-align: center; pointer-events: none; }
   #back { position: fixed; top: 0; left: 0; padding: 12px 16px; color: #8a8a93; font: 18px Arial, sans-serif; text-decoration: none; }
   #back:hover, #back:focus-visible { color: #fff; }
@@ -28,6 +29,7 @@
   <div id="controls"></div>
   <div><input type="checkbox" id="add-ink" checked>Drags and puffs add ink</div>
   <div><input type="checkbox" id="show-box">Show bounding box</div>
+  <div><input type="checkbox" id="show-crosshair" checked>Show crosshair</div>
   <button id="pause">Pause</button><button id="reset-ink">Reset ink</button><button id="reset">Reset values</button>
 </div>
 <script>
@@ -361,10 +363,12 @@ async function main() {
   });
   const showBox = document.getElementById('show-box');
   const addInk = document.getElementById('add-ink');
+  const showCrosshair = document.getElementById('show-crosshair');
   document.getElementById('reset').addEventListener('click', () => {
     inputs.forEach(reset => reset());
     showBox.checked = false;
     addInk.checked = true;
+    showCrosshair.checked = true;
   });
 
   // Reads the velocity straight from the simulation buffer (see lib.blood).
