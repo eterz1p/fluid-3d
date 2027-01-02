@@ -1,6 +1,6 @@
 # Work already done
 
-A short handover for any agent picking this project up. Keep it current after bigger changes. Last updated 2027-01-01.
+A short handover for any agent picking this project up. Keep it current after bigger changes. Last updated 2027-01-02.
 
 ## Goal
 
@@ -42,6 +42,10 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
 - **The scroll wheel** moves the camera between 5 and 0 from the middle of the box, which is the world origin. Near 0,
   stirring happens 0.25 ahead of the eye, as nothing would move at the eye itself. On phones, pinching does the same.
 - **Debug menu** on the `` ` `` key, like the 2D one: stats, sliders, a switch for whether drags and puffs add ink (on by default; the text refills either way), a bounding box switch (off by default), a crosshair switch (on by default; off shows the normal arrow), Pause, Reset ink, Reset values. No color picker or text.
+- **Orbit**: the camera circles the text and holds still during a drag.
+  The debug menu has a switch (on by default) and a speed slider (7 turns per minute by default).
+- **Arrow keys**: right swipes through the middle of the text, from its left to its right, in 0.2 seconds, whatever the
+  camera angle. Left does the opposite. It uses the drag's sliders and a random color.
 - **Back link** to eterz1p at the top left, copied from the 2D page. The debug menu opens below it.
 
 ## What the 2D version taught us
