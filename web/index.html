@@ -297,7 +297,7 @@ function createView(canvas) {
 }
 
 const canvas = document.getElementById('view');
-let yaw = 0.6, pitch = -0.4, distance = 2.5;
+let yaw = 0, pitch = 0, distance = 2.5;
 
 async function main() {
   const bytes = Uint8Array.from(atob(FLUID_WASM), c => c.charCodeAt(0));
