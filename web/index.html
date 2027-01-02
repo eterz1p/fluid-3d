@@ -28,6 +28,7 @@
   <pre id="stats"></pre>
   <div id="controls"></div>
   <div><input type="checkbox" id="add-ink" checked>Drags and puffs add ink</div>
+  <div><input type="checkbox" id="lasting-fog" checked>Lasting fog</div>
   <div><input type="checkbox" id="show-box">Show bounding box</div>
   <div><input type="checkbox" id="show-crosshair" checked>Show crosshair</div>
   <div><input type="checkbox" id="orbit" checked>Orbit around the text</div>
@@ -110,6 +111,7 @@ function createView(canvas) {
       uniform sampler2D shape; // of the text, seen from the front
       uniform float layer;
       uniform float dt, fade, textFade;
+      uniform bool fog; // whether ink stays as fog
       out vec4 result;
 
       const float TEXT_DEPTH = 16.0; // layers, in the middle of the box
@@ -134,6 +136,8 @@ function createView(canvas) {
         vec4 old = texture(ink, p - dt * v);
         // Ink from the text is grey and ink from drags and puffs is a pure color, so greyness tells which fade to use.
         float grey = min(old.r, min(old.g, old.b)) / max(max(old.r, max(old.g, old.b)), 0.0001);
+        // Mixed colors are a little grey too, and would vanish from the fog if that counted as text.
+        if (fog) grey = smoothstep(0.5, 1.0, grey);
         result = mix(text, old, (1.0 - REFILL * inside) * mix(fade, textFade, grey));
       }`);
 
@@ -204,7 +208,7 @@ function createView(canvas) {
   const size = gl.getUniformLocation(program, 'size'), camera = gl.getUniformLocation(program, 'camera');
   const eyeDistance = gl.getUniformLocation(program, 'eyeDistance'), showBox = gl.getUniformLocation(program, 'showBox');
   const layer = gl.getUniformLocation(carry, 'layer'), dt = gl.getUniformLocation(carry, 'dt'), fade = gl.getUniformLocation(carry, 'fade');
-  const textFade = gl.getUniformLocation(carry, 'textFade');
+  const textFade = gl.getUniformLocation(carry, 'textFade'), fog = gl.getUniformLocation(carry, 'fog');
   const dropCenter = gl.getUniformLocation(drop, 'center'), dropInk = gl.getUniformLocation(drop, 'ink');
   const dropRadius = gl.getUniformLocation(drop, 'radius'), dropLayer = gl.getUniformLocation(drop, 'layer');
 
@@ -234,15 +238,19 @@ function createView(canvas) {
   const buffer = gl.createFramebuffer();
 
   // Carries the ink along `velocity` (the first three fields of the physics state) for `seconds`, keeping `kept` of it,
-  // or `textKept` of the ink that came from the text.
-  const advect = (velocity, seconds, kept, textKept) => {
+  // or `textKept` of the ink that came from the text. Once the ink from drags and puffs is down to `fogDensity` on average, it stays as fog, unless that is 0.
+  let added = 0; // ink from drags and puffs still in the box, as its average density, judging by what was added and faded
+  const advect = (velocity, seconds, kept, textKept, fogDensity) => {
+    const keep = fogDensity === 0 ? kept : Math.max(kept, Math.min(1, fogDensity / added));
+    added *= keep;
     gl.activeTexture(gl.TEXTURE1);
     gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, 34, 34, 102, gl.RED, gl.FLOAT, velocity);
     gl.activeTexture(gl.TEXTURE0);
     gl.useProgram(carry);
     gl.uniform1f(dt, seconds);
-    gl.uniform1f(fade, kept);
+    gl.uniform1f(fade, keep);
     gl.uniform1f(textFade, textKept);
+    gl.uniform1i(fog, fogDensity > 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
     gl.viewport(0, 0, INK_SIZE, INK_SIZE);
     for (let k = 0; k < INK_SIZE; k++) {
@@ -256,11 +264,12 @@ function createView(canvas) {
   };
 
   // Keeps none of the ink, which leaves only the text.
-  const resetInk = () => advect(new Float32Array(3 * 34 ** 3), 0, 0, 0);
+  const resetInk = () => advect(new Float32Array(3 * 34 ** 3), 0, 0, 0, 0);
   resetInk();
 
   // Adds a ball of ink. `x`, `y`, `z` and `radius` are in box widths.
   const addInk = (x, y, z, color, density, radius) => {
+    added += density * radius ** 3 * Math.PI * 8 / 15; // the sum over the whole ball
     gl.useProgram(drop);
     gl.uniform3f(dropCenter, x, y, z);
     gl.uniform4f(dropInk, color[0] * density, color[1] * density, color[2] * density, density);
@@ -320,6 +329,7 @@ async function main() {
     ['speed', 'Simulation speed', 1, 0, 3, 0.1],
     ['fade', 'Ink kept per step', 0.995, 0.95, 1, 0.001],
     ['textFade', 'Text ink kept per step', 0.945, 0.5, 1, 0.001],
+    ['fog', 'Lasting fog density', 0.05, 0, 0.3, 0.01],
     ['iterations', 'Pressure iterations', 40, 1, 60, 1],
     ['radius', 'Brush size (cells)', 5, 1, 16, 0.5],
     ['force', 'Drag force', 12, 0, 40, 1],
@@ -366,12 +376,14 @@ async function main() {
   });
   const showBox = document.getElementById('show-box');
   const addInk = document.getElementById('add-ink');
+  const lastingFog = document.getElementById('lasting-fog');
   const showCrosshair = document.getElementById('show-crosshair');
   const orbit = document.getElementById('orbit');
   document.getElementById('reset').addEventListener('click', () => {
     inputs.forEach(reset => reset());
     showBox.checked = false;
     addInk.checked = true;
+    lastingFog.checked = true;
     showCrosshair.checked = true;
     orbit.checked = true;
   });
@@ -537,7 +549,7 @@ async function main() {
       e.fluid_step(state, len, config.speed / 60, config.iterations);
       stepTime += performance.now() - start;
       steps++;
-      view.advect(new Float32Array(e.memory.buffer, state, 3 * 34 ** 3), config.speed / 60, config.fade, config.textFade);
+      view.advect(new Float32Array(e.memory.buffer, state, 3 * 34 ** 3), config.speed / 60, config.fade, config.textFade, lastingFog.checked ? config.fog : 0);
     }
     view.draw(yaw, pitch, distance, showBox.checked);
     frames++;

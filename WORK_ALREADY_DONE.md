@@ -32,6 +32,10 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
   Loose ink from the text fades faster (0.945, its own slider; the user picked it), or the letters sit in fog after stirring. The `carry` shader tells it
   apart by being grey, as drags and puffs use pure colors. Opposite colors mixed together look grey too, so they also fade faster.
   Moving the ink and drawing it take about 5 ms more per frame, and a drag event 0.5 ms.
+- **Lasting fog** (a debug menu switch, on by default; off is exactly the fading described above): ink from drags and puffs fades only until its average density is down to the
+  `Lasting fog density` slider (0.05), then stays. The page estimates that average from what was added and faded.
+  Thinning each spot to the same density instead was tried and dropped: it flattened the streaks into a plain tinted box.
+  With the fog on, ink counts as text only when it is mostly grey, or mixed colors would still vanish.
 - **Left-drag** stirs the fluid at the depth of the middle of the box. Each drag adds ink in a new random color, as in 2D.
   **Right-drag** rotates.
   On phones, one finger stirs and two fingers rotate. The debug menu cannot be opened there.
