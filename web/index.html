@@ -452,14 +452,32 @@ async function main() {
   };
 
   // The right arrow key swipes through the middle of the text, from its left side of the box to the right, wherever the camera is.
-  // The left arrow key swipes the other way.
+  // The left arrow key swipes the other way. The space bar swirls once around a circle in the middle of the box, tilted at random.
   const SWIPE_STEPS = 12; // 0.2 seconds, like a quick swipe with the mouse
-  const swipes = []; // the ones still moving
+  const SWIRL_RADIUS = 0.25; // in box widths
+  const SWIRL_STEPS = Math.round(2 * Math.PI * SWIRL_RADIUS * SWIPE_STEPS); // as fast as a swipe, which is one box width long
+  const swipes = []; // the ones still moving. `at` gives the place in the box, for 0 at the start to 1 at the end.
+  const randomDirection = () => {
+    const z = Math.random() * 2 - 1, angle = Math.random() * 2 * Math.PI, r = Math.sqrt(1 - z * z);
+    return [r * Math.cos(angle), r * Math.sin(angle), z];
+  };
   addEventListener('keydown', ev => {
-    if (ev.code !== 'ArrowRight' && ev.code !== 'ArrowLeft') return;
-    // On a slider, the arrow keys change its value. With Alt, they go through the browser's history.
-    if (ev.repeat || ev.altKey || ev.ctrlKey || ev.metaKey || ev.target.type === 'range') return;
-    swipes.push({ right: ev.code === 'ArrowRight', color: hsvToRgb(Math.random() * 360, 1, 1), age: 0 });
+    if (ev.repeat || ev.altKey || ev.ctrlKey || ev.metaKey) return; // Alt and an arrow go through the browser's history
+    const color = hsvToRgb(Math.random() * 360, 1, 1);
+    // On a slider, the arrow keys change its value. On a button or a switch, the space bar presses it.
+    if ((ev.code === 'ArrowRight' || ev.code === 'ArrowLeft') && ev.target.type !== 'range') {
+      const right = ev.code === 'ArrowRight';
+      swipes.push({ at: t => [right ? t : 1 - t, 0.5, 0.5], steps: SWIPE_STEPS, color, age: 0 });
+    }
+    if (ev.code === 'Space' && !ev.target.closest('button, input')) {
+      // Two random directions at right angles span the circle's plane.
+      const a = randomDirection(), other = randomDirection();
+      const along = a[0] * other[0] + a[1] * other[1] + a[2] * other[2];
+      const across = other.map((c, i) => c - along * a[i]), length = Math.hypot(...across);
+      const b = across.map(c => c / length);
+      const at = t => a.map((c, i) => 0.5 + SWIRL_RADIUS * (c * Math.cos(t * 2 * Math.PI) + b[i] * Math.sin(t * 2 * Math.PI)));
+      swipes.push({ at, steps: SWIRL_STEPS, color, age: 0 });
+    }
   });
 
   // A click or tap blows a puff. Dragging with one finger or the left button stirs the fluid and adds ink. Two fingers or the right button rotate the box.
@@ -541,10 +559,9 @@ async function main() {
         if (++puffs[i].age >= config.puffSteps) puffs.splice(i, 1);
       }
       for (let i = swipes.length - 1; i >= 0; i--) {
-        const { right, color, age } = swipes[i];
-        const a = age / SWIPE_STEPS, b = (age + 1) / SWIPE_STEPS;
-        stir([right ? a : 1 - a, 0.5, 0.5], [right ? b : 1 - b, 0.5, 0.5], color);
-        if (++swipes[i].age >= SWIPE_STEPS) swipes.splice(i, 1);
+        const { at, steps, color, age } = swipes[i];
+        stir(at(age / steps), at((age + 1) / steps), color);
+        if (++swipes[i].age >= steps) swipes.splice(i, 1);
       }
       e.fluid_step(state, len, config.speed / 60, config.iterations);
       stepTime += performance.now() - start;

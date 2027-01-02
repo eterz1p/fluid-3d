@@ -50,6 +50,8 @@ and what was tried and rejected there. Its `web/index.html` has one very long ba
   The debug menu has a switch (on by default) and a speed slider (7 turns per minute by default).
 - **Arrow keys**: right swipes through the middle of the text, from its left to its right, in 0.2 seconds, whatever the
   camera angle. Left does the opposite. It uses the drag's sliders and a random color.
+- **Space bar**: one swirl around a circle in the middle of the box (radius 0.25 box widths), in a plane tilted at random. It moves as
+  fast as an arrow key swipe and uses the same sliders, so a turn takes 0.3 seconds.
 - **Back link** to eterz1p at the top left, copied from the 2D page. The debug menu opens below it.
 
 ## What the 2D version taught us
